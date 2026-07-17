@@ -3,6 +3,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300..900;1,300..900&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 
 <style>
   :root{
@@ -339,78 +340,50 @@
 
 <script>
 // ---------------------------------------------------------------
-// DATA: Danish golf clubs (curated starting set — not exhaustive,
-// DGU lists ~186 member clubs). Add more by appending to this array.
+// DATA: Danish golf clubs, loaded live from Niels' published Google Sheet.
+// Sheet columns: Klubnavn, By, Region, Breddegrad (lat), Længdegrad (lng)
+// Note: Google Sheets (Danish locale) exports numbers with a comma decimal
+// separator (e.g. "55,0433"), so lat/lng need a comma->dot fix before parsing.
 // ---------------------------------------------------------------
-const CLUBS = [
-  {id:"kgk", name:"Københavns Golf Klub", town:"Klampenborg", region:"Sjælland", lat:55.7770, lng:12.5820},
-  {id:"rungsted", name:"Rungsted Golf Klub", town:"Rungsted", region:"Sjælland", lat:55.8811, lng:12.5432},
-  {id:"helsingoer", name:"Helsingør Golf Klub", town:"Gurre, Helsingør", region:"Sjælland", lat:56.0100, lng:12.4900},
-  {id:"furesoe", name:"Furesø Golfklub", town:"Værløse", region:"Sjælland", lat:55.7833, lng:12.3667},
-  {id:"smoerum", name:"Smørum Golfklub", town:"Smørum", region:"Sjælland", lat:55.7167, lng:12.3167},
-  {id:"soellerod", name:"Søllerød Golfklub", town:"Holte", region:"Sjælland", lat:55.8167, lng:12.4667},
-  {id:"simons", name:"Simon's Golf Club", town:"Kongens Lyngby", region:"Sjælland", lat:55.8000, lng:12.4667},
-  {id:"vallensbaek", name:"Vallensbæk Golfklub", town:"Vallensbæk", region:"Sjælland", lat:55.6167, lng:12.3500},
-  {id:"hedeland", name:"Hedeland Golfklub", town:"Hedehusene", region:"Sjælland", lat:55.6500, lng:12.1500},
-  {id:"roskilde", name:"Roskilde Golf Klub", town:"Roskilde", region:"Sjælland", lat:55.6415, lng:12.0803},
-  {id:"koege", name:"Køge Golfklub", town:"Køge", region:"Sjælland", lat:55.4569, lng:12.1822},
-  {id:"vordingborg", name:"Vordingborg Golfklub", town:"Vordingborg", region:"Sjælland", lat:55.0089, lng:11.9153},
-  {id:"naestved", name:"Næstved Golfklub", town:"Næstved", region:"Sjælland", lat:55.2297, lng:11.7608},
-  {id:"storstroemmen", name:"Storstrømmen Golfklub", town:"Væggerløse, Falster", region:"Sjælland", lat:54.7500, lng:12.0500},
-  {id:"moen", name:"Møn Golfklub", town:"Møn", region:"Sjælland", lat:54.9667, lng:12.3000},
-  {id:"holbaek", name:"Holbæk Golfklub", town:"Holbæk", region:"Sjælland", lat:55.7167, lng:11.7000},
-  {id:"kalundborg", name:"Kalundborg Golfklub", town:"Kalundborg", region:"Sjælland", lat:55.6833, lng:11.0833},
-  {id:"slagelse", name:"Slagelse Golfklub", town:"Slagelse", region:"Sjælland", lat:55.4000, lng:11.3500},
-  {id:"soroe", name:"Sorø Golfklub", town:"Sorø", region:"Sjælland", lat:55.4333, lng:11.5667},
-  {id:"ringsted", name:"Ringsted Golfklub", town:"Ringsted", region:"Sjælland", lat:55.4419, lng:11.7903},
-  {id:"gillleje", name:"Gilleleje Golfklub", town:"Gilleleje", region:"Sjælland", lat:56.1225, lng:12.3161},
-  {id:"hillerod", name:"Hillerød Golfklub", town:"Hillerød", region:"Sjælland", lat:55.9333, lng:12.3000},
-  {id:"hornbaek", name:"Hornbæk Golfklub", town:"Hornbæk", region:"Sjælland", lat:56.0908, lng:12.4525},
-  {id:"frederikssund", name:"Frederikssund Golfklub", town:"Frederikssund", region:"Sjælland", lat:55.8333, lng:12.0667},
-  {id:"skjoldenaesholm", name:"Skjoldenæsholm Golfklub", town:"Jystrup", region:"Sjælland", lat:55.5167, lng:11.8500},
-  {id:"asserbo", name:"Asserbo Golfklub", town:"Frederiksværk", region:"Sjælland", lat:55.9667, lng:11.9833},
-  {id:"odense", name:"Odense Golfklub", town:"Odense", region:"Fyn", lat:55.3600, lng:10.3500},
-  {id:"odense-eventyr", name:"Odense Eventyr Golfklub", town:"Odense", region:"Fyn", lat:55.4000, lng:10.4000},
-  {id:"svendborg", name:"Svendborg Golfklub", town:"Svendborg", region:"Fyn", lat:55.0600, lng:10.6000},
-  {id:"nyborg", name:"Nyborg Golfklub", town:"Nyborg", region:"Fyn", lat:55.3100, lng:10.7900},
-  {id:"middelfart", name:"Middelfart Golfklub", town:"Middelfart", region:"Fyn", lat:55.5000, lng:9.7500},
-  {id:"faaborg", name:"Faaborg Golfklub", town:"Faaborg", region:"Fyn", lat:55.1000, lng:10.2500},
-  {id:"langeland", name:"Langeland Golfklub", town:"Rudkøbing", region:"Fyn", lat:54.9300, lng:10.6800},
-  {id:"aeroe", name:"Ærø Golfklub", town:"Ærøskøbing", region:"Fyn", lat:54.8900, lng:10.4100},
-  {id:"assens", name:"Assens Golfklub", town:"Assens", region:"Fyn", lat:55.2700, lng:9.9000},
-  {id:"aarhus", name:"Aarhus Golf Club", town:"Aarhus", region:"Jylland", lat:56.1500, lng:10.2000},
-  {id:"ry", name:"Ry Golf Klub", town:"Ry", region:"Jylland", lat:56.0800, lng:9.7500},
-  {id:"silkeborg", name:"Silkeborg Golfklub", town:"Silkeborg", region:"Jylland", lat:56.1800, lng:9.5500},
-  {id:"randers", name:"Randers Golf Klub", town:"Randers", region:"Jylland", lat:56.4600, lng:10.0300},
-  {id:"viborg", name:"Viborg Golfklub", town:"Viborg", region:"Jylland", lat:56.4500, lng:9.4000},
-  {id:"herning", name:"Herning Golfklub", town:"Herning", region:"Jylland", lat:56.1300, lng:8.9700},
-  {id:"ikast", name:"Ikast Golfklub", town:"Ikast", region:"Jylland", lat:56.1400, lng:9.1500},
-  {id:"holstebro", name:"Holstebro Golfklub", town:"Holstebro", region:"Jylland", lat:56.3600, lng:8.6200},
-  {id:"skive", name:"Skive Golfklub", town:"Skive", region:"Jylland", lat:56.5700, lng:9.0300},
-  {id:"aalborg", name:"Aalborg Golf Klub", town:"Aalborg", region:"Jylland", lat:57.0200, lng:9.8700},
-  {id:"hjoerring", name:"Hjørring Golfklub", town:"Hjørring", region:"Jylland", lat:57.4700, lng:9.9800},
-  {id:"frederikshavn", name:"Frederikshavn Golfklub", town:"Frederikshavn", region:"Jylland", lat:57.4400, lng:10.5300},
-  {id:"skagen", name:"Skagen Golfklub", town:"Skagen", region:"Jylland", lat:57.7200, lng:10.5800},
-  {id:"himmerland", name:"Himmerland Golf & Country Club", town:"Gatten", region:"Jylland", lat:56.8500, lng:9.5300},
-  {id:"mariagerfjord", name:"Mariagerfjord Golfklub", town:"Hobro", region:"Jylland", lat:56.6400, lng:9.8000},
-  {id:"esbjerg", name:"Esbjerg Golfklub", town:"Esbjerg", region:"Jylland", lat:55.4700, lng:8.4500},
-  {id:"soenderjylland", name:"Sønderjyllands Golfklub", town:"Sønderborg", region:"Jylland", lat:54.9100, lng:9.7900},
-  {id:"vejle", name:"Vejle Golf Klub", town:"Vejle", region:"Jylland", lat:55.7000, lng:9.5500},
-  {id:"kolding", name:"Kolding Golfklub", town:"Kolding", region:"Jylland", lat:55.5000, lng:9.4700},
-  {id:"haderslev", name:"Haderslev Golfklub", town:"Haderslev", region:"Jylland", lat:55.2500, lng:9.5000},
-  {id:"ribe", name:"Ribe Golfklub", town:"Ribe", region:"Jylland", lat:55.3300, lng:8.7700},
-  {id:"toender", name:"Tønder Golfklub", town:"Tønder", region:"Jylland", lat:54.9300, lng:8.8700},
-  {id:"grindsted", name:"Grindsted Golfklub", town:"Grindsted", region:"Jylland", lat:55.7500, lng:8.9300},
-  {id:"give", name:"Give Golfklub", town:"Give", region:"Jylland", lat:55.8500, lng:9.2500},
-  {id:"lemvig", name:"Lemvig Golfklub", town:"Lemvig", region:"Jylland", lat:56.5500, lng:8.3000},
-  {id:"thisted", name:"Thisted Golfklub", town:"Thisted", region:"Jylland", lat:56.9500, lng:8.7000},
-  {id:"morsoe", name:"Morsø Golfklub", town:"Nykøbing Mors", region:"Jylland", lat:56.8000, lng:8.8500},
-  {id:"hvideklit", name:"Hvide Klit Golfklub", town:"Fjerritslev", region:"Jylland", lat:57.1300, lng:9.2500},
-  {id:"vojens", name:"Vojens Golfklub", town:"Vojens", region:"Jylland", lat:55.2500, lng:9.3200},
-  {id:"bornholm", name:"Bornholms Golfklub", town:"Rønne", region:"Bornholm", lat:55.1000, lng:14.7000},
-  {id:"nordbornholm", name:"Nordbornholms Golfklub", town:"Rø", region:"Bornholm", lat:55.2333, lng:14.8500},
-  {id:"nexoe", name:"Nexø Golfklub", town:"Nexø", region:"Bornholm", lat:55.0667, lng:15.1333},
-];
+const CLUBS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTSxNv5euOn8ftzXr940sVO_iM4hkUBuFogD2fs8rJpkMqEnXWlrlqPgHdrtEFDobMFGvllU-2sWNU4/pub?output=csv";
+
+let CLUBS = [];
+
+function slugify(name){
+  return name.toLowerCase()
+    .replace(/æ/g,"ae").replace(/ø/g,"oe").replace(/å/g,"aa")
+    .replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"");
+}
+
+function parseDanishFloat(val){
+  if(val === undefined || val === null) return null;
+  const s = String(val).trim().replace(",", ".");
+  if(s === "") return null;
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+async function loadClubs(){
+  const res = await fetch(CLUBS_CSV_URL);
+  if(!res.ok) throw new Error("CSV fetch failed: " + res.status);
+  const text = await res.text();
+  const parsed = Papa.parse(text, {header:true, skipEmptyLines:true});
+  const seenIds = {};
+  CLUBS = parsed.data.map(row => {
+    const name = (row["Klubnavn"] || "").trim();
+    if(!name) return null;
+    let id = slugify(name);
+    if(seenIds[id]){ seenIds[id]++; id = id + "-" + seenIds[id]; } else { seenIds[id] = 1; }
+    return {
+      id,
+      name,
+      town: (row["By"] || "").trim(),
+      region: (row["Region"] || "").trim(),
+      lat: parseDanishFloat(row["Breddegrad (lat)"]),
+      lng: parseDanishFloat(row["Længdegrad (lng)"]),
+    };
+  }).filter(Boolean);
+}
 
 // ---------------------------------------------------------------
 // STATE / STORAGE
@@ -476,6 +449,7 @@ function initMap(){
   }).addTo(map);
 
   CLUBS.forEach(club => {
+    if(club.lat === null || club.lng === null) return; // no coordinates yet — shown in list only
     const m = L.marker([club.lat, club.lng], {icon: flagDivIcon(club.id)});
     m.on('click', () => openClub(club.id));
     m.addTo(map);
@@ -596,7 +570,9 @@ function openClub(clubId){
   closeOverlays();
   renderPanel(clubId);
   const club = CLUBS.find(c => c.id === clubId);
-  if(club) map.flyTo([club.lat, club.lng], Math.max(map.getZoom(), 10), {duration:0.5});
+  if(club && club.lat !== null && club.lng !== null){
+    map.flyTo([club.lat, club.lng], Math.max(map.getZoom(), 10), {duration:0.5});
+  }
   document.getElementById('panel').classList.add('show');
 }
 
@@ -647,8 +623,10 @@ function renderClubList(filter){
     .sort((a,b) => a.name.localeCompare(b.name, 'da'));
   el.innerHTML = rows.map(c => {
     const count = playCount(c.id);
+    const noLoc = (c.lat === null || c.lng === null);
+    const townLabel = noLoc ? "placering mangler" : c.town;
     return `<div class="club-list-row" data-id="${c.id}">
-      <span>${escapeHtml(c.name)} <span style="color:#9aa89e;font-size:12px;">— ${escapeHtml(c.town)}</span></span>
+      <span>${escapeHtml(c.name)} <span style="color:${noLoc ? '#c98a3a' : '#9aa89e'};font-size:12px;">— ${escapeHtml(townLabel)}</span></span>
       <span class="badge">${count > 0 ? "✓ " + count : "—"}</span>
     </div>`;
   }).join("");
@@ -683,6 +661,17 @@ document.getElementById('search').addEventListener('input', (e) => {
 // INIT
 // ---------------------------------------------------------------
 (async function init(){
+  document.getElementById('progressPill').textContent = "Henter klubliste…";
+  try{
+    await loadClubs();
+  }catch(e){
+    console.error("Kunne ikke hente klubliste:", e);
+    document.getElementById('progressPill').textContent = "Kunne ikke hente klubliste";
+    document.getElementById('map').innerHTML = `<div style="padding:40px;text-align:center;color:#B5432D;font-family:'Public Sans',sans-serif;">
+      Kunne ikke hente klublisten fra Google Sheets. Tjek at arket stadig er publiceret til web som CSV, og prøv at genindlæse siden.
+    </div>`;
+    return;
+  }
   await loadEntries();
   initMap();
   updateProgress();
