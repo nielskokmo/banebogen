@@ -1,0 +1,690 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300..900;1,300..900&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<style>
+  :root{
+    --fairway-dark:#1F4A38;
+    --fairway:#2F6B4F;
+    --fairway-light:#4C8B67;
+    --parchment:#F3EBD8;
+    --parchment-dark:#E4D8BC;
+    --sand:#C9A464;
+    --flag-red:#B5432D;
+    --ink:#201D16;
+    --white:#FFFCF5;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:'Public Sans', sans-serif;
+    color:var(--ink);
+    background:var(--parchment);
+    overflow:hidden;
+  }
+  #app{display:flex; flex-direction:column; height:100vh;}
+
+  /* ---- Header ---- */
+  header{
+    background:var(--fairway-dark);
+    color:var(--parchment);
+    padding:14px 20px;
+    display:flex;
+    align-items:center;
+    gap:18px;
+    flex-wrap:wrap;
+    border-bottom:3px solid var(--sand);
+    z-index:20;
+  }
+  .brand{display:flex; align-items:baseline; gap:10px;}
+  .brand h1{
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-style:italic;
+    font-size:24px;
+    margin:0;
+    letter-spacing:0.3px;
+  }
+  .brand span{
+    font-size:12px;
+    color:var(--sand);
+    text-transform:uppercase;
+    letter-spacing:1.5px;
+  }
+  .progress-pill{
+    background:var(--fairway);
+    border:1px solid var(--fairway-light);
+    border-radius:20px;
+    padding:6px 14px;
+    font-size:13px;
+    font-weight:600;
+    white-space:nowrap;
+  }
+  .progress-pill b{color:var(--sand);}
+  #search{
+    flex:1;
+    min-width:160px;
+    max-width:280px;
+    padding:8px 12px;
+    border-radius:6px;
+    border:1px solid var(--fairway-light);
+    background:var(--fairway);
+    color:var(--white);
+    font-family:'Public Sans',sans-serif;
+    font-size:13px;
+  }
+  #search::placeholder{color:#cfe0d4;}
+  #leaderboardBtn, #listBtn{
+    background:transparent;
+    border:1px solid var(--sand);
+    color:var(--sand);
+    border-radius:6px;
+    padding:7px 12px;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    font-family:'Public Sans',sans-serif;
+  }
+  #leaderboardBtn:hover, #listBtn:hover{background:var(--sand); color:var(--fairway-dark);}
+
+  /* ---- Main layout ---- */
+  #main{flex:1; display:flex; min-height:0;}
+  #map{flex:1; min-width:0;}
+  .leaflet-container{background:#dfe6de;}
+
+  /* ---- Side panel: scorecard ---- */
+  #panel{
+    width:400px;
+    flex-shrink:0;
+    background:var(--parchment);
+    border-left:2px solid var(--parchment-dark);
+    overflow-y:auto;
+    position:relative;
+    padding-left:22px;
+  }
+  #panel::before{
+    content:"";
+    position:absolute;
+    left:0; top:0; bottom:0; width:22px;
+    background-image: radial-gradient(circle 4px, var(--parchment) 3.5px, var(--parchment-dark) 4px);
+    background-size:22px 26px;
+    background-position:0 10px;
+    border-right:1px dashed var(--fairway-light);
+  }
+  .panel-inner{padding:20px 22px 40px;}
+
+  .empty-state{
+    padding:40px 8px;
+    text-align:center;
+    color:var(--fairway);
+  }
+  .empty-state .icon{font-size:38px; display:block; margin-bottom:10px;}
+  .empty-state h3{font-family:'Fraunces',serif; font-size:20px; margin:0 0 6px;}
+  .empty-state p{font-size:14px; line-height:1.5; color:#4a5c50;}
+
+  .club-region{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1.5px;
+    color:var(--flag-red);
+    font-weight:700;
+  }
+  .club-name{
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:26px;
+    margin:4px 0 2px;
+    line-height:1.1;
+  }
+  .club-town{font-size:14px; color:#4a5c50; margin-bottom:14px;}
+
+  .stamp{
+    display:inline-block;
+    border:3px solid var(--flag-red);
+    color:var(--flag-red);
+    font-family:'Fraunces',serif;
+    font-weight:900;
+    text-transform:uppercase;
+    letter-spacing:2px;
+    font-size:13px;
+    padding:4px 10px;
+    border-radius:4px;
+    transform:rotate(-8deg);
+    opacity:0;
+    animation:stampIn 0.35s ease-out forwards;
+    margin-bottom:10px;
+  }
+  @keyframes stampIn{
+    0%{opacity:0; transform:rotate(-8deg) scale(1.6);}
+    60%{opacity:1;}
+    100%{opacity:0.9; transform:rotate(-8deg) scale(1);}
+  }
+
+  .entries{margin:16px 0;}
+  .entry{
+    background:var(--white);
+    border:1px solid var(--parchment-dark);
+    border-radius:8px;
+    padding:10px 12px;
+    margin-bottom:8px;
+  }
+  .entry-top{display:flex; justify-content:space-between; align-items:baseline; gap:8px;}
+  .entry-name{font-weight:700; font-size:14px;}
+  .entry-date{font-size:12px; color:#7a8a7e;}
+  .entry-stars{color:var(--sand); font-size:13px; margin:3px 0;}
+  .entry-note{font-size:13px; color:#3a3a32; line-height:1.4; margin-top:4px;}
+
+  form#entryForm{
+    border-top:1px dashed var(--fairway-light);
+    padding-top:14px;
+    margin-top:6px;
+  }
+  form#entryForm h4{
+    font-family:'Fraunces',serif;
+    font-size:15px;
+    margin:0 0 10px;
+    color:var(--fairway-dark);
+  }
+  .field{margin-bottom:10px;}
+  .field label{
+    display:block;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    font-weight:700;
+    color:var(--fairway-dark);
+    margin-bottom:4px;
+  }
+  .field input, .field textarea, .field select{
+    width:100%;
+    border:1px solid var(--parchment-dark);
+    background:var(--white);
+    border-radius:6px;
+    padding:8px 10px;
+    font-family:'Public Sans',sans-serif;
+    font-size:14px;
+    color:var(--ink);
+  }
+  .field textarea{resize:vertical; min-height:60px;}
+  .stars-input{display:flex; gap:4px; font-size:22px; cursor:pointer;}
+  .stars-input span{color:#d8cfae; transition:color .1s;}
+  .stars-input span.active{color:var(--sand);}
+
+  button.save-btn{
+    width:100%;
+    background:var(--flag-red);
+    color:var(--white);
+    border:none;
+    border-radius:6px;
+    padding:11px;
+    font-weight:700;
+    font-size:14px;
+    letter-spacing:0.5px;
+    cursor:pointer;
+    font-family:'Public Sans',sans-serif;
+  }
+  button.save-btn:hover{background:#963722;}
+  .status-msg{font-size:12px; margin-top:8px; text-align:center; color:var(--fairway);}
+
+  /* ---- Leaderboard / list overlay ---- */
+  .overlay{
+    position:absolute; top:0; right:0; bottom:0; width:400px;
+    background:var(--parchment);
+    z-index:30;
+    border-left:2px solid var(--parchment-dark);
+    overflow-y:auto;
+    display:none;
+    padding:20px 22px 40px;
+  }
+  .overlay.show{display:block;}
+  .overlay h2{font-family:'Fraunces',serif; font-size:22px; margin:0 0 14px;}
+  .overlay .close-x{
+    position:absolute; top:16px; right:18px;
+    background:none; border:none; font-size:20px; cursor:pointer; color:var(--fairway-dark);
+  }
+  .lb-row{
+    display:flex; justify-content:space-between; align-items:center;
+    background:var(--white); border:1px solid var(--parchment-dark);
+    border-radius:8px; padding:10px 14px; margin-bottom:8px;
+  }
+  .lb-row .lb-name{font-weight:700;}
+  .lb-row .lb-count{
+    background:var(--fairway); color:var(--white); border-radius:12px;
+    padding:2px 10px; font-size:13px; font-weight:700;
+  }
+  .club-list-row{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:9px 4px; border-bottom:1px solid var(--parchment-dark);
+    cursor:pointer; font-size:14px;
+  }
+  .club-list-row:hover{background:var(--parchment-dark);}
+  .club-list-row .badge{font-size:11px; color:var(--fairway); font-weight:700;}
+
+  /* ---- Markers ---- */
+  .flag-icon{display:flex; align-items:flex-end; justify-content:center;}
+  .flag-pole{width:2px; background:#5c5346;}
+  .flag-count{
+    position:absolute; top:-8px; right:-6px;
+    background:var(--flag-red); color:white; border-radius:50%;
+    width:16px; height:16px; font-size:10px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+    border:1.5px solid var(--white);
+  }
+
+  /* ---- Mobile ---- */
+  @media (max-width: 820px){
+    #panel, .overlay{
+      position:absolute; right:0; left:0; top:0; bottom:0; width:auto;
+      z-index:25;
+    }
+    #panel{display:none;}
+    #panel.show{display:block;}
+    header{padding:10px 14px; gap:10px;}
+    .brand h1{font-size:19px;}
+    #search{max-width:none; order:5; flex-basis:100%;}
+  }
+  #closePanel{
+    display:none;
+  }
+  @media (max-width: 820px){
+    #closePanel{
+      display:block; position:absolute; top:14px; right:16px;
+      background:var(--fairway-dark); color:var(--white); border:none;
+      border-radius:6px; padding:6px 10px; cursor:pointer; z-index:5;
+    }
+  }
+</style>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <h1>Banebogen</h1>
+      <span>Danske golfbaner</span>
+    </div>
+    <div class="progress-pill" id="progressPill">Indlæser…</div>
+    <input id="search" type="text" placeholder="Søg efter bane eller by…" />
+    <button id="leaderboardBtn">🏆 Topliste</button>
+    <button id="listBtn">📋 Alle baner</button>
+  </header>
+
+  <div id="main">
+    <div id="map"></div>
+
+    <div id="panel">
+      <button id="closePanel">Luk ✕</button>
+      <div class="panel-inner" id="panelInner">
+        <div class="empty-state">
+          <span class="icon">⛳</span>
+          <h3>Vælg en bane</h3>
+          <p>Klik på et flag på kortet for at se banen, markere den som spillet, og læse holdets noter.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="leaderboardOverlay">
+      <button class="close-x" onclick="closeOverlays()">✕</button>
+      <h2>🏆 Topliste</h2>
+      <div id="leaderboardContent"></div>
+    </div>
+
+    <div class="overlay" id="listOverlay">
+      <button class="close-x" onclick="closeOverlays()">✕</button>
+      <h2>📋 Alle baner</h2>
+      <div id="listContent"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------
+// DATA: Danish golf clubs (curated starting set — not exhaustive,
+// DGU lists ~186 member clubs). Add more by appending to this array.
+// ---------------------------------------------------------------
+const CLUBS = [
+  {id:"kgk", name:"Københavns Golf Klub", town:"Klampenborg", region:"Sjælland", lat:55.7770, lng:12.5820},
+  {id:"rungsted", name:"Rungsted Golf Klub", town:"Rungsted", region:"Sjælland", lat:55.8811, lng:12.5432},
+  {id:"helsingoer", name:"Helsingør Golf Klub", town:"Gurre, Helsingør", region:"Sjælland", lat:56.0100, lng:12.4900},
+  {id:"furesoe", name:"Furesø Golfklub", town:"Værløse", region:"Sjælland", lat:55.7833, lng:12.3667},
+  {id:"smoerum", name:"Smørum Golfklub", town:"Smørum", region:"Sjælland", lat:55.7167, lng:12.3167},
+  {id:"soellerod", name:"Søllerød Golfklub", town:"Holte", region:"Sjælland", lat:55.8167, lng:12.4667},
+  {id:"simons", name:"Simon's Golf Club", town:"Kongens Lyngby", region:"Sjælland", lat:55.8000, lng:12.4667},
+  {id:"vallensbaek", name:"Vallensbæk Golfklub", town:"Vallensbæk", region:"Sjælland", lat:55.6167, lng:12.3500},
+  {id:"hedeland", name:"Hedeland Golfklub", town:"Hedehusene", region:"Sjælland", lat:55.6500, lng:12.1500},
+  {id:"roskilde", name:"Roskilde Golf Klub", town:"Roskilde", region:"Sjælland", lat:55.6415, lng:12.0803},
+  {id:"koege", name:"Køge Golfklub", town:"Køge", region:"Sjælland", lat:55.4569, lng:12.1822},
+  {id:"vordingborg", name:"Vordingborg Golfklub", town:"Vordingborg", region:"Sjælland", lat:55.0089, lng:11.9153},
+  {id:"naestved", name:"Næstved Golfklub", town:"Næstved", region:"Sjælland", lat:55.2297, lng:11.7608},
+  {id:"storstroemmen", name:"Storstrømmen Golfklub", town:"Væggerløse, Falster", region:"Sjælland", lat:54.7500, lng:12.0500},
+  {id:"moen", name:"Møn Golfklub", town:"Møn", region:"Sjælland", lat:54.9667, lng:12.3000},
+  {id:"holbaek", name:"Holbæk Golfklub", town:"Holbæk", region:"Sjælland", lat:55.7167, lng:11.7000},
+  {id:"kalundborg", name:"Kalundborg Golfklub", town:"Kalundborg", region:"Sjælland", lat:55.6833, lng:11.0833},
+  {id:"slagelse", name:"Slagelse Golfklub", town:"Slagelse", region:"Sjælland", lat:55.4000, lng:11.3500},
+  {id:"soroe", name:"Sorø Golfklub", town:"Sorø", region:"Sjælland", lat:55.4333, lng:11.5667},
+  {id:"ringsted", name:"Ringsted Golfklub", town:"Ringsted", region:"Sjælland", lat:55.4419, lng:11.7903},
+  {id:"gillleje", name:"Gilleleje Golfklub", town:"Gilleleje", region:"Sjælland", lat:56.1225, lng:12.3161},
+  {id:"hillerod", name:"Hillerød Golfklub", town:"Hillerød", region:"Sjælland", lat:55.9333, lng:12.3000},
+  {id:"hornbaek", name:"Hornbæk Golfklub", town:"Hornbæk", region:"Sjælland", lat:56.0908, lng:12.4525},
+  {id:"frederikssund", name:"Frederikssund Golfklub", town:"Frederikssund", region:"Sjælland", lat:55.8333, lng:12.0667},
+  {id:"skjoldenaesholm", name:"Skjoldenæsholm Golfklub", town:"Jystrup", region:"Sjælland", lat:55.5167, lng:11.8500},
+  {id:"asserbo", name:"Asserbo Golfklub", town:"Frederiksværk", region:"Sjælland", lat:55.9667, lng:11.9833},
+  {id:"odense", name:"Odense Golfklub", town:"Odense", region:"Fyn", lat:55.3600, lng:10.3500},
+  {id:"odense-eventyr", name:"Odense Eventyr Golfklub", town:"Odense", region:"Fyn", lat:55.4000, lng:10.4000},
+  {id:"svendborg", name:"Svendborg Golfklub", town:"Svendborg", region:"Fyn", lat:55.0600, lng:10.6000},
+  {id:"nyborg", name:"Nyborg Golfklub", town:"Nyborg", region:"Fyn", lat:55.3100, lng:10.7900},
+  {id:"middelfart", name:"Middelfart Golfklub", town:"Middelfart", region:"Fyn", lat:55.5000, lng:9.7500},
+  {id:"faaborg", name:"Faaborg Golfklub", town:"Faaborg", region:"Fyn", lat:55.1000, lng:10.2500},
+  {id:"langeland", name:"Langeland Golfklub", town:"Rudkøbing", region:"Fyn", lat:54.9300, lng:10.6800},
+  {id:"aeroe", name:"Ærø Golfklub", town:"Ærøskøbing", region:"Fyn", lat:54.8900, lng:10.4100},
+  {id:"assens", name:"Assens Golfklub", town:"Assens", region:"Fyn", lat:55.2700, lng:9.9000},
+  {id:"aarhus", name:"Aarhus Golf Club", town:"Aarhus", region:"Jylland", lat:56.1500, lng:10.2000},
+  {id:"ry", name:"Ry Golf Klub", town:"Ry", region:"Jylland", lat:56.0800, lng:9.7500},
+  {id:"silkeborg", name:"Silkeborg Golfklub", town:"Silkeborg", region:"Jylland", lat:56.1800, lng:9.5500},
+  {id:"randers", name:"Randers Golf Klub", town:"Randers", region:"Jylland", lat:56.4600, lng:10.0300},
+  {id:"viborg", name:"Viborg Golfklub", town:"Viborg", region:"Jylland", lat:56.4500, lng:9.4000},
+  {id:"herning", name:"Herning Golfklub", town:"Herning", region:"Jylland", lat:56.1300, lng:8.9700},
+  {id:"ikast", name:"Ikast Golfklub", town:"Ikast", region:"Jylland", lat:56.1400, lng:9.1500},
+  {id:"holstebro", name:"Holstebro Golfklub", town:"Holstebro", region:"Jylland", lat:56.3600, lng:8.6200},
+  {id:"skive", name:"Skive Golfklub", town:"Skive", region:"Jylland", lat:56.5700, lng:9.0300},
+  {id:"aalborg", name:"Aalborg Golf Klub", town:"Aalborg", region:"Jylland", lat:57.0200, lng:9.8700},
+  {id:"hjoerring", name:"Hjørring Golfklub", town:"Hjørring", region:"Jylland", lat:57.4700, lng:9.9800},
+  {id:"frederikshavn", name:"Frederikshavn Golfklub", town:"Frederikshavn", region:"Jylland", lat:57.4400, lng:10.5300},
+  {id:"skagen", name:"Skagen Golfklub", town:"Skagen", region:"Jylland", lat:57.7200, lng:10.5800},
+  {id:"himmerland", name:"Himmerland Golf & Country Club", town:"Gatten", region:"Jylland", lat:56.8500, lng:9.5300},
+  {id:"mariagerfjord", name:"Mariagerfjord Golfklub", town:"Hobro", region:"Jylland", lat:56.6400, lng:9.8000},
+  {id:"esbjerg", name:"Esbjerg Golfklub", town:"Esbjerg", region:"Jylland", lat:55.4700, lng:8.4500},
+  {id:"soenderjylland", name:"Sønderjyllands Golfklub", town:"Sønderborg", region:"Jylland", lat:54.9100, lng:9.7900},
+  {id:"vejle", name:"Vejle Golf Klub", town:"Vejle", region:"Jylland", lat:55.7000, lng:9.5500},
+  {id:"kolding", name:"Kolding Golfklub", town:"Kolding", region:"Jylland", lat:55.5000, lng:9.4700},
+  {id:"haderslev", name:"Haderslev Golfklub", town:"Haderslev", region:"Jylland", lat:55.2500, lng:9.5000},
+  {id:"ribe", name:"Ribe Golfklub", town:"Ribe", region:"Jylland", lat:55.3300, lng:8.7700},
+  {id:"toender", name:"Tønder Golfklub", town:"Tønder", region:"Jylland", lat:54.9300, lng:8.8700},
+  {id:"grindsted", name:"Grindsted Golfklub", town:"Grindsted", region:"Jylland", lat:55.7500, lng:8.9300},
+  {id:"give", name:"Give Golfklub", town:"Give", region:"Jylland", lat:55.8500, lng:9.2500},
+  {id:"lemvig", name:"Lemvig Golfklub", town:"Lemvig", region:"Jylland", lat:56.5500, lng:8.3000},
+  {id:"thisted", name:"Thisted Golfklub", town:"Thisted", region:"Jylland", lat:56.9500, lng:8.7000},
+  {id:"morsoe", name:"Morsø Golfklub", town:"Nykøbing Mors", region:"Jylland", lat:56.8000, lng:8.8500},
+  {id:"hvideklit", name:"Hvide Klit Golfklub", town:"Fjerritslev", region:"Jylland", lat:57.1300, lng:9.2500},
+  {id:"vojens", name:"Vojens Golfklub", town:"Vojens", region:"Jylland", lat:55.2500, lng:9.3200},
+  {id:"bornholm", name:"Bornholms Golfklub", town:"Rønne", region:"Bornholm", lat:55.1000, lng:14.7000},
+  {id:"nordbornholm", name:"Nordbornholms Golfklub", town:"Rø", region:"Bornholm", lat:55.2333, lng:14.8500},
+  {id:"nexoe", name:"Nexø Golfklub", town:"Nexø", region:"Bornholm", lat:55.0667, lng:15.1333},
+];
+
+// ---------------------------------------------------------------
+// STATE / STORAGE
+// ---------------------------------------------------------------
+const STORAGE_KEY = "golf-entries";
+let entries = {}; // { clubId: [ {name, date, rating, note} ] }
+let map, markers = {};
+let activeClubId = null;
+
+async function loadEntries(){
+  try{
+    const res = await window.storage.get(STORAGE_KEY, true);
+    entries = res && res.value ? JSON.parse(res.value) : {};
+  }catch(e){
+    entries = {};
+  }
+}
+
+async function saveEntries(){
+  try{
+    await window.storage.set(STORAGE_KEY, JSON.stringify(entries), true);
+    return true;
+  }catch(e){
+    console.error("Storage error:", e);
+    return false;
+  }
+}
+
+function playCount(clubId){
+  return (entries[clubId] || []).length;
+}
+function totalPlayedClubs(){
+  return CLUBS.filter(c => playCount(c.id) > 0).length;
+}
+
+// ---------------------------------------------------------------
+// MAP + MARKERS
+// ---------------------------------------------------------------
+function flagDivIcon(clubId){
+  const count = playCount(clubId);
+  const played = count > 0;
+  const poleColor = "#5c5346";
+  const flagColor = played ? "#2F6B4F" : "#8a9a8f";
+  const badge = played ? `<div class="flag-count">${count}</div>` : "";
+  const html = `
+    <div style="position:relative;width:26px;height:34px;">
+      ${badge}
+      <svg width="26" height="34" viewBox="0 0 26 34">
+        <line x1="4" y1="34" x2="4" y2="4" stroke="${poleColor}" stroke-width="2"/>
+        <path d="M4 4 L22 9 L4 15 Z" fill="${flagColor}" stroke="${played?'#1F4A38':'#5c6b60'}" stroke-width="1"/>
+        <circle cx="4" cy="34" r="2.4" fill="${poleColor}"/>
+      </svg>
+    </div>`;
+  return L.divIcon({html, className:"", iconSize:[26,34], iconAnchor:[4,34]});
+}
+
+function initMap(){
+  map = L.map('map', {zoomControl:true}).setView([56.1, 10.5], 7);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19,
+    subdomains: 'abc'
+  }).addTo(map);
+
+  CLUBS.forEach(club => {
+    const m = L.marker([club.lat, club.lng], {icon: flagDivIcon(club.id)});
+    m.on('click', () => openClub(club.id));
+    m.addTo(map);
+    markers[club.id] = m;
+  });
+
+  // Leaflet sometimes measures a 0-height container inside flex layouts
+  // on first paint — force a recalculation shortly after init.
+  setTimeout(() => map.invalidateSize(), 100);
+  setTimeout(() => map.invalidateSize(), 500);
+  window.addEventListener('resize', () => map.invalidateSize());
+}
+
+function refreshMarker(clubId){
+  if(markers[clubId]){
+    markers[clubId].setIcon(flagDivIcon(clubId));
+  }
+}
+
+// ---------------------------------------------------------------
+// PANEL RENDERING
+// ---------------------------------------------------------------
+function starString(n){
+  return "★".repeat(n) + "☆".repeat(5-n);
+}
+
+function renderPanel(clubId){
+  const club = CLUBS.find(c => c.id === clubId);
+  if(!club) return;
+  const list = entries[clubId] || [];
+  const stampHtml = list.length ? `<div class="stamp">Spillet ${list.length}×</div>` : "";
+
+  let entriesHtml = "";
+  if(list.length === 0){
+    entriesHtml = `<p style="font-size:13px;color:#7a8a7e;">Ingen har spillet denne bane endnu. Vær den første!</p>`;
+  } else {
+    entriesHtml = `<div class="entries">` + list.slice().reverse().map(e => `
+      <div class="entry">
+        <div class="entry-top">
+          <span class="entry-name">${escapeHtml(e.name)}</span>
+          <span class="entry-date">${escapeHtml(e.date || "")}</span>
+        </div>
+        <div class="entry-stars">${starString(e.rating || 0)}</div>
+        ${e.note ? `<div class="entry-note">${escapeHtml(e.note)}</div>` : ""}
+      </div>
+    `).join("") + `</div>`;
+  }
+
+  const inner = document.getElementById('panelInner');
+  inner.innerHTML = `
+    <div class="club-region">${escapeHtml(club.region)}</div>
+    <div class="club-name">${escapeHtml(club.name)}</div>
+    <div class="club-town">${escapeHtml(club.town)}</div>
+    ${stampHtml}
+    ${entriesHtml}
+    <form id="entryForm">
+      <h4>Tilføj din runde</h4>
+      <div class="field">
+        <label>Navn</label>
+        <input type="text" id="fName" placeholder="Dit navn" required />
+      </div>
+      <div class="field">
+        <label>Dato</label>
+        <input type="date" id="fDate" value="${new Date().toISOString().slice(0,10)}" />
+      </div>
+      <div class="field">
+        <label>Bedømmelse</label>
+        <div class="stars-input" id="starsInput">
+          ${[1,2,3,4,5].map(i => `<span data-val="${i}">★</span>`).join("")}
+        </div>
+      </div>
+      <div class="field">
+        <label>Noter — hvordan spillede banen?</label>
+        <textarea id="fNote" placeholder="Fairways, greens, vind, klubhus…"></textarea>
+      </div>
+      <button type="submit" class="save-btn">Gem runde</button>
+      <div class="status-msg" id="statusMsg"></div>
+    </form>
+  `;
+
+  let selectedRating = 0;
+  const starsInput = document.getElementById('starsInput');
+  starsInput.querySelectorAll('span').forEach(s => {
+    s.addEventListener('click', () => {
+      selectedRating = parseInt(s.dataset.val);
+      starsInput.querySelectorAll('span').forEach(s2 => {
+        s2.classList.toggle('active', parseInt(s2.dataset.val) <= selectedRating);
+      });
+    });
+  });
+
+  document.getElementById('entryForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const name = document.getElementById('fName').value.trim();
+    if(!name) return;
+    const date = document.getElementById('fDate').value;
+    const note = document.getElementById('fNote').value.trim();
+    if(!entries[clubId]) entries[clubId] = [];
+    entries[clubId].push({name, date, rating: selectedRating, note});
+    const statusEl = document.getElementById('statusMsg');
+    statusEl.textContent = "Gemmer…";
+    const ok = await saveEntries();
+    statusEl.textContent = ok ? "Gemt ✓" : "Kunne ikke gemme — prøv igen";
+    refreshMarker(clubId);
+    updateProgress();
+    renderPanel(clubId);
+  });
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.textContent = str || "";
+  return d.innerHTML;
+}
+
+function openClub(clubId){
+  activeClubId = clubId;
+  closeOverlays();
+  renderPanel(clubId);
+  const club = CLUBS.find(c => c.id === clubId);
+  if(club) map.flyTo([club.lat, club.lng], Math.max(map.getZoom(), 10), {duration:0.5});
+  document.getElementById('panel').classList.add('show');
+}
+
+document.getElementById('closePanel').addEventListener('click', () => {
+  document.getElementById('panel').classList.remove('show');
+});
+
+// ---------------------------------------------------------------
+// PROGRESS / LEADERBOARD / LIST
+// ---------------------------------------------------------------
+function updateProgress(){
+  document.getElementById('progressPill').innerHTML =
+    `<b>${totalPlayedClubs()}</b> / ${CLUBS.length} baner spillet af holdet`;
+}
+
+function closeOverlays(){
+  document.getElementById('leaderboardOverlay').classList.remove('show');
+  document.getElementById('listOverlay').classList.remove('show');
+}
+
+function renderLeaderboard(){
+  const counts = {};
+  Object.values(entries).forEach(list => {
+    list.forEach(e => {
+      const n = e.name || "Ukendt";
+      counts[n] = (counts[n] || 0) + 1;
+    });
+  });
+  const rows = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  const el = document.getElementById('leaderboardContent');
+  if(rows.length === 0){
+    el.innerHTML = `<p style="font-size:13px;color:#7a8a7e;">Ingen runder registreret endnu.</p>`;
+    return;
+  }
+  el.innerHTML = rows.map(([name,count],i) => `
+    <div class="lb-row">
+      <span class="lb-name">${i+1}. ${escapeHtml(name)}</span>
+      <span class="lb-count">${count} bane${count===1?"":"r"}</span>
+    </div>
+  `).join("");
+}
+
+function renderClubList(filter){
+  const el = document.getElementById('listContent');
+  const f = (filter || "").toLowerCase();
+  const rows = CLUBS
+    .filter(c => !f || c.name.toLowerCase().includes(f) || c.town.toLowerCase().includes(f) || c.region.toLowerCase().includes(f))
+    .sort((a,b) => a.name.localeCompare(b.name, 'da'));
+  el.innerHTML = rows.map(c => {
+    const count = playCount(c.id);
+    return `<div class="club-list-row" data-id="${c.id}">
+      <span>${escapeHtml(c.name)} <span style="color:#9aa89e;font-size:12px;">— ${escapeHtml(c.town)}</span></span>
+      <span class="badge">${count > 0 ? "✓ " + count : "—"}</span>
+    </div>`;
+  }).join("");
+  el.querySelectorAll('.club-list-row').forEach(row => {
+    row.addEventListener('click', () => {
+      closeOverlays();
+      openClub(row.dataset.id);
+      document.getElementById('panel').classList.add('show');
+    });
+  });
+}
+
+document.getElementById('leaderboardBtn').addEventListener('click', () => {
+  document.getElementById('panel').classList.remove('show');
+  document.getElementById('listOverlay').classList.remove('show');
+  renderLeaderboard();
+  document.getElementById('leaderboardOverlay').classList.add('show');
+});
+document.getElementById('listBtn').addEventListener('click', () => {
+  document.getElementById('panel').classList.remove('show');
+  document.getElementById('leaderboardOverlay').classList.remove('show');
+  renderClubList(document.getElementById('search').value);
+  document.getElementById('listOverlay').classList.add('show');
+});
+document.getElementById('search').addEventListener('input', (e) => {
+  if(document.getElementById('listOverlay').classList.contains('show')){
+    renderClubList(e.target.value);
+  }
+});
+
+// ---------------------------------------------------------------
+// INIT
+// ---------------------------------------------------------------
+(async function init(){
+  await loadEntries();
+  initMap();
+  updateProgress();
+})();
+</script>
